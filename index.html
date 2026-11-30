@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>坦克动荡 · 人机对战</title>
+<style>
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;background:radial-gradient(circle at 50% 18%,#162133 0%,#070a10 68%);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;color:#e8f1ff;overflow:hidden;user-select:none;}
+  #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;}
+  canvas{width:min(96vw,150vh);height:auto;max-height:94vh;aspect-ratio:3/2;background:#0a101a;border-radius:12px;box-shadow:0 0 0 1px rgba(90,160,230,.18),0 24px 80px rgba(0,0,0,.7),0 0 90px rgba(40,120,220,.12);cursor:none;display:block;touch-action:none;}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 38%,rgba(12,22,38,.8),rgba(4,7,12,.95));backdrop-filter:blur(7px);z-index:10;transition:opacity .18s ease;}
+  .overlay.hidden{display:none;}
+  .panel{width:min(580px,92vw);padding:34px 40px 30px;border-radius:22px;background:linear-gradient(160deg,rgba(24,37,58,.97),rgba(9,15,26,.99));border:1px solid rgba(90,160,230,.25);box-shadow:0 30px 90px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);text-align:center;}
+  h1{margin:0;font-size:clamp(30px,5.2vw,48px);letter-spacing:.1em;font-weight:800;background:linear-gradient(90deg,#6fe6ff,#4b8dff 55%,#ff6b6b);-webkit-background-clip:text;background-clip:text;color:transparent;}
+  h1 small{display:block;margin-top:8px;font-size:.34em;letter-spacing:.42em;font-weight:600;color:#93aecf;-webkit-text-fill-color:#93aecf;}
+  .sub{margin:8px 0;color:#9fb4cf;font-size:14px;line-height:1.8;}
+  .sub b{color:#cfe6ff;font-weight:600;}
+  .diffs{display:flex;gap:10px;justify-content:center;margin:22px 0 18px;}
+  .diffs button{flex:1;max-width:130px;padding:11px 0;border-radius:11px;border:1px solid rgba(110,160,220,.28);background:rgba(20,32,50,.85);color:#a9c2df;font-size:15px;font-weight:600;cursor:pointer;transition:.15s ease;font-family:inherit;}
+  .diffs button:hover{border-color:rgba(120,200,255,.55);color:#dff2ff;transform:translateY(-1px);}
+  .diffs button.active{background:linear-gradient(160deg,rgba(52,150,255,.35),rgba(30,80,150,.3));border-color:rgba(110,210,255,.8);color:#ffffff;box-shadow:0 0 22px rgba(60,160,255,.3),inset 0 0 18px rgba(60,160,255,.12);}
+  #startBtn{width:100%;padding:15px 0;margin-top:2px;border:none;border-radius:13px;background:linear-gradient(100deg,#2fb9ff,#3c6dff);color:#fff;font-size:18px;font-weight:800;letter-spacing:.14em;cursor:pointer;font-family:inherit;box-shadow:0 10px 30px rgba(45,130,255,.35),inset 0 1px 0 rgba(255,255,255,.35);transition:.15s ease;}
+  #startBtn:hover{filter:brightness(1.12);transform:translateY(-1px);}
+  #startBtn:active{transform:translateY(1px);}
+  .hint{margin:16px 0 0;color:#6f88a6;font-size:12.5px;letter-spacing:.04em;}
+  .result-title{margin:4px 0 2px;font-size:clamp(34px,6vw,54px);font-weight:800;letter-spacing:.08em;}
+  .result-title.win{color:#6ff0b0;text-shadow:0 0 34px rgba(80,240,170,.45);}
+  .result-title.lose{color:#ff7b7b;text-shadow:0 0 34px rgba(255,90,90,.4);}
+  .score-line{font-size:26px;font-weight:700;letter-spacing:.2em;color:#dbe9fb;margin:14px 0 26px;}
+  .score-line span{color:#5d769a;font-size:15px;letter-spacing:.08em;display:block;margin-top:8px;font-weight:500;}
+  .row{display:flex;gap:12px;}
+  .row button{flex:1;padding:13px 0;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;transition:.15s ease;border:1px solid rgba(110,160,220,.3);}
+  #replayBtn{background:linear-gradient(100deg,#2fb9ff,#3c6dff);border:none;color:#fff;box-shadow:0 10px 26px rgba(45,130,255,.32);}
+  #replayBtn:hover{filter:brightness(1.12);}
+  #backMenuBtn{background:rgba(22,34,52,.9);color:#a9c2df;}
+  #backMenuBtn:hover{border-color:rgba(120,200,255,.55);color:#e6f4ff;}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="960" height="640"></canvas>
+
+  <div id="menu" class="overlay">
+    <div class="panel">
+      <h1>坦克动荡<small>PERSON VS MACHINE</small></h1>
+      <p class="sub"><b>WASD / 方向键</b> 移动　·　<b>鼠标</b> 瞄准　·　<b>左键 / 空格</b> 开火</p>
+      <p class="sub">子弹会在墙壁间反弹，也可能打中自己 —— 小心。</p>
+      <div class="diffs">
+        <button data-diff="easy">简单</button>
+        <button data-diff="normal">普通</button>
+        <button data-diff="hard" class="active">高手</button>
+      </div>
+      <button id="startBtn">开始对战</button>
+      <p class="hint">先拿到 5 分者获胜　·　P 暂停　·　M 静音</p>
+    </div>
+  </div>
+
+  <div id="result" class="overlay hidden">
+    <div class="panel">
+      <div id="resultTitle" class="result-title win">你赢了！</div>
+      <div id="resultScore" class="score-line">5 : 0<span>最终比分</span></div>
+      <div class="row">
+        <button id="replayBtn">再来一局</button>
+        <button id="backMenuBtn">选择难度</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var W = 960, H = 640, CELL = 40, COLS = 24, ROWS = 16;
+  var TANK_R = 13, BULLET_R = 4, BULLET_SPEED = 430, MAX_BOUNCE = 6;
+  var PLAYER_SPEED = 162, AI_SPEED = 154, PLAYER_FIRE_CD = 0.5;
+  var TARGET_SCORE = 5;
+  var TAU = Math.PI * 2;
+
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  var bgCanvas = document.createElement('canvas');
+  var menuEl = document.getElementById('menu');
+  var resultEl = document.getElementById('result');
+  var resultTitleEl = document.getElementById('resultTitle');
+  var resultScoreEl = document.getElementById('resultScore');
+
+  var DPR = Math.min(1.5, window.devicePixelRatio || 1);
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+
+  function makeGlowSprite(rgb) {
+    var s = document.createElement('canvas');
+    s.width = 64; s.height = 64;
+    var g = s.getContext('2d');
+    var grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(' + rgb + ',0.95)');
+    grd.addColorStop(0.3, 'rgba(' + rgb + ',0.55)');
+    grd.addColorStop(1, 'rgba(' + rgb + ',0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+    return s;
+  }
+  var glowP = makeGlowSprite('124,232,255');
+  var glowE = makeGlowSprite('255,160,110');
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function dist2(ax, ay, bx, by) { var dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; }
+  function angDiff(a, b) { var d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; }
+  function turnToward(cur, target, maxStep) { var d = angDiff(cur, target); return cur + clamp(d, -maxStep, maxStep); }
+
+  /* ---------------- map ---------------- */
+  var TOP = [
+    '########################',
+    '#....#........#........#',
+    '#....#........#........#',
+    '#....#..##....#...##...#',
+    '#.......##........##...#',
+    '#......................#',
+    '#..##..............##..#',
+    '#..##..............##..#'
+  ];
+
+  var grid = (function build() {
+    var rows = [];
+    for (var r = 0; r < ROWS; r++) {
+      var src = r < 8 ? TOP[r] : TOP[15 - r].split('').reverse().join('');
+      var row = [];
+      for (var c = 0; c < COLS; c++) row.push(src.charAt(c) === '#' ? 1 : 0);
+      rows.push(row);
+    }
+    return rows;
+  })();
+
+  function cellCenter(c, r) { return { x: c * CELL + CELL / 2, y: r * CELL + CELL / 2 }; }
+  function isWall(c, r) { return c < 0 || r < 0 || c >= COLS || r >= ROWS || grid[r][c] === 1; }
+  function cellAt(x, y) { return { c: clamp(Math.floor(x / CELL), 0, COLS - 1), r: clamp(Math.floor(y / CELL), 0, ROWS - 1) }; }
+
+  function circleWall(x, y, rad) {
+    var c0 = Math.floor((x - rad) / CELL), c1 = Math.floor((x + rad) / CELL);
+    var r0 = Math.floor((y - rad) / CELL), r1 = Math.floor((y + rad) / CELL);
+    for (var r = r0; r <= r1; r++) {
+      for (var c = c0; c <= c1; c++) {
+        if (!isWall(c, r)) continue;
+        var nx = clamp(x, c * CELL, (c + 1) * CELL);
+        var ny = clamp(y, r * CELL, (r + 1) * CELL);
+        var dx = x - nx, dy = y - ny;
+        if (dx * dx + dy * dy < rad * rad) return true;
+      }
+    }
+    return false;
+  }
+
+  function moveTank(tank, dx, dy, speed, dt) {
+    var mx = dx * speed * dt, my = dy * speed * dt, moved = false;
+    if (mx !== 0 && !circleWall(tank.x + mx, tank.y, TANK_R)) { tank.x += mx; moved = true; }
+    if (my !== 0 && !circleWall(tank.x, tank.y + my, TANK_R)) { tank.y += my; moved = true; }
+    return moved;
+  }
+
+  function hasLOS(x1, y1, x2, y2) {
+    var d = Math.hypot(x2 - x1, y2 - y1);
+    if (d < 1) return true;
+    var steps = Math.ceil(d / 10);
+    for (var i = 1; i < steps; i++) {
+      var t = i / steps;
+      if (circleWall(lerp(x1, x2, t), lerp(y1, y2, t), 2)) return false;
+    }
+    return true;
+  }
+
+  /* ---------------- pathfinding ---------------- */
+  function astar(sc, sr, gc, gr) {
+    if (isWall(sc, sr) || isWall(gc, gr)) return null;
+    function K(c, r) { return r * COLS + c; }
+    var startK = K(sc, sr), goalK = K(gc, gr);
+    if (startK === goalK) return [];
+    var gScore = new Map(); gScore.set(startK, 0);
+    var fScore = new Map(); fScore.set(startK, Math.abs(gc - sc) + Math.abs(gr - sr));
+    var came = new Map();
+    var open = new Set(); open.add(startK);
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (open.size) {
+      var curK = null, curF = Infinity;
+      open.forEach(function (k) { var fv = fScore.get(k); if (fv < curF) { curF = fv; curK = k; } });
+      if (curK === null) break;
+      if (curK === goalK) {
+        var path = [], kk = curK;
+        while (kk !== startK) {
+          path.push({ c: kk % COLS, r: Math.floor(kk / COLS) });
+          kk = came.get(kk);
+          if (kk === undefined) return null;
+        }
+        path.reverse();
+        return path;
+      }
+      open.delete(curK);
+      var cc = curK % COLS, rr = Math.floor(curK / COLS);
+      var cg = gScore.get(curK);
+      for (var i = 0; i < 4; i++) {
+        var nc = cc + dirs[i][0], nr = rr + dirs[i][1];
+        if (isWall(nc, nr)) continue;
+        var nk = K(nc, nr), tentative = cg + 1;
+        var old = gScore.has(nk) ? gScore.get(nk) : Infinity;
+        if (tentative < old) {
+          came.set(nk, curK);
+          gScore.set(nk, tentative);
+          fScore.set(nk, tentative + Math.abs(gc - nc) + Math.abs(gr - nr));
+          open.add(nk);
+        }
+      }
+    }
+    return null;
+  }
+
+  /* ---------------- audio ---------------- */
+  var actx = null, muted = false, lastBounceSound = 0;
+
+  function ensureAudio() {
+    if (!actx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) actx = new AC();
+    }
+    if (actx && actx.state === 'suspended') actx.resume();
+  }
+
+  function beep(freq, dur, type, vol, slide) {
+    if (muted || !actx) return;
+    try {
+      var o = actx.createOscillator(), g = actx.createGain();
+      var now = actx.currentTime;
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, now);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), now + dur);
+      g.gain.setValueAtTime(Math.max(0.0001, vol || 0.05), now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      o.connect(g); g.connect(actx.destination);
+      o.start(now); o.stop(now + dur + 0.02);
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ---------------- difficulty ---------------- */
+  var DIFFS = {
+    easy:   { name: '简单', think: 0.24, aimError: 0.060, fireDelay: 1.00, angles: 40, dodge: 0.35 },
+    normal: { name: '普通', think: 0.16, aimError: 0.030, fireDelay: 0.78, angles: 64, dodge: 0.70 },
+    hard:   { name: '高手', think: 0.10, aimError: 0.018, fireDelay: 0.58, angles: 96, dodge: 1.00 }
+  };
+
+  /* ---------------- entities ---------------- */
+  function makeTank(o) {
+    return {
+      x: o.x, y: o.y, body: o.body, turret: o.turret,
+      hp: 3, maxHp: 3, alive: true, cd: 0, flash: 0,
+      vx: 0, vy: 0, isAI: !!o.isAI,
+      color: o.color, dark: o.dark, light: o.light
+    };
+  }
+
+  var player = makeTank({ x: 140, y: 100, body: 0.6, turret: 0.6, color: '#3fd0ff', dark: '#14506e', light: '#a9efff' });
+  var ai = makeTank({ x: 820, y: 540, body: Math.PI + 0.6, turret: Math.PI + 0.6, isAI: true, color: '#ff5d5d', dark: '#701c1c', light: '#ffb0b0' });
+  ai.diff = DIFFS.hard;
+  ai.path = null; ai.pathIndex = 0; ai.think = 0.05; ai.navTimer = 0;
+  ai.hasShot = false; ai.shotAngle = 0; ai.dodgeT = 0; ai.dodgeDir = { x: 0, y: 0 };
+
+  var bullets = [];
+  var particles = [];
+  var rings = [];
+
+  var game = {
+    state: 'menu', scoreP: 0, scoreA: 0, round: 0,
+    countdown: 0, roundTimer: 0, banner: '', bannerTime: 0,
+    shake: 0, matchWinner: null, diff: 'hard'
+  };
+
+  var keys = {};
+  var firing = false;
+  var mouse = { x: W / 2, y: H / 2, on: false };
+
+  function bulletsFrom(tank) {
+    var n = 0;
+    for (var i = 0; i < bullets.length; i++) if (bullets[i].owner === tank) n++;
+    return n;
+  }
+
+  function resetRound() {
+    var ps = cellCenter(3, 2), as = cellCenter(20, 13);
+
+    player.x = ps.x; player.y = ps.y; player.body = 0.55; player.turret = 0.55;
+    player.hp = player.maxHp; player.alive = true; player.cd = 0; player.flash = 0;
+    player.vx = 0; player.vy = 0;
+
+    ai.x = as.x; ai.y = as.y; ai.body = Math.PI + 0.55; ai.turret = Math.PI + 0.55;
+    ai.hp = ai.maxHp; ai.alive = true; ai.cd = 0; ai.flash = 0;
+    ai.vx = 0; ai.vy = 0;
+    ai.path = null; ai.pathIndex = 0; ai.think = 0.05; ai.navTimer = 0;
+    ai.hasShot = false; ai.shotAngle = Math.PI + 0.55;
+    ai.dodgeT = 0; ai.dodgeDir = { x: 0, y: 0 };
+
+    bullets.length = 0;
+    particles.length = 0;
+    rings.length = 0;
+    game.shake = 0;
+    firing = false;
+  }
+
+  function startRound() {
+    resetRound();
+    game.round++;
+    game.state = 'countdown';
+    game.countdown = 1.8;
+    game.banner = '第 ' + game.round + ' 回合';
+    game.bannerTime = 1.8;
+  }
+
+  function startMatch(diffKey) {
+    game.diff = diffKey;
+    ai.diff = DIFFS[diffKey] || DIFFS.hard;
+    game.scoreP = 0; game.scoreA = 0; game.round = 0; game.matchWinner = null;
+    menuEl.classList.add('hidden');
+    resultEl.classList.add('hidden');
+    startRound();
+  }
+
+  /* ---------------- effects ---------------- */
+  function addParticle(x, y, vx, vy, life, size, color) {
+    if (particles.length > 320) particles.shift();
+    particles.push({ x: x, y: y, vx: vx, vy: vy, life: life, maxLife: life, size: size, color: color });
+  }
+
+  function spawnSparks(x, y) {
+    for (var i = 0; i < 5; i++) {
+      var a = Math.random() * TAU, s = 40 + Math.random() * 130;
+      addParticle(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.18 + Math.random() * 0.2, 1.2 + Math.random() * 1.6, '#ffe49a');
+    }
+  }
+
+  function spawnHit(x, y, color) {
+    for (var i = 0; i < 13; i++) {
+      var a = Math.random() * TAU, s = 50 + Math.random() * 190;
+      addParticle(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.25 + Math.random() * 0.3, 1.5 + Math.random() * 2.4, color);
+    }
+  }
+
+  function explosion(x, y, color) {
+    var colors = [color, '#ffe08a', '#ff8b4a', '#ffffff'];
+    for (var i = 0; i < 54; i++) {
+      var a = Math.random() * TAU, s = 60 + Math.random() * 320;
+      addParticle(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.4 + Math.random() * 0.6, 2 + Math.random() * 3.5, colors[(Math.random() * colors.length) | 0]);
+    }
+    rings.push({ x: x, y: y, r: 6, maxR: 110, life: 0.5, maxLife: 0.5, color: color });
+    rings.push({ x: x, y: y, r: 2, maxR: 60, life: 0.35, maxLife: 0.35, color: '#ffffff' });
+  }
+
+  function updateParticles(dt) {
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      var fr = Math.pow(0.02, dt);
+      p.vx *= fr; p.vy *= fr;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+    for (var j = rings.length - 1; j >= 0; j--) {
+      var g = rings[j];
+      g.life -= dt;
+      if (g.life <= 0) { rings.splice(j, 1); continue; }
+      var k = 1 - g.life / g.maxLife;
+      g.r = lerp(6, g.maxR, k);
+    }
+  }
+
+  /* ---------------- shooting ---------------- */
+  function muzzlePoint(tank, ang) {
+    var off = TANK_R + 9;
+    var bx = tank.x + Math.cos(ang) * off;
+    var by = tank.y + Math.sin(ang) * off;
+    var tries = 0;
+    while (circleWall(bx, by, BULLET_R) && off > TANK_R - 2 && tries < 9) {
+      off -= 3;
+      bx = tank.x + Math.cos(ang) * off;
+      by = tank.y + Math.sin(ang) * off;
+      tries++;
+    }
+    return { x: bx, y: by };
+  }
+
+  function shoot(tank, angle) {
+    var a = angle;
+    var m = muzzlePoint(tank, a);
+    var bx = m.x, by = m.y;
+    bullets.push({
+      x: bx, y: by,
+      vx: Math.cos(a) * BULLET_SPEED,
+      vy: Math.sin(a) * BULLET_SPEED,
+      owner: tank, bounces: 0, life: 6, trail: []
+    });
+    for (var i = 0; i < 4; i++) {
+      var sa = a + (Math.random() - 0.5) * 0.5, ss = 70 + Math.random() * 120;
+      addParticle(bx, by, Math.cos(sa) * ss, Math.sin(sa) * ss, 0.12 + Math.random() * 0.12, 1.5 + Math.random() * 1.5, tank.light);
+    }
+    beep(330, 0.11, 'square', 0.045, -190);
+  }
+
+  function damage(tank, amt) {
+    if (!tank.alive || game.state !== 'playing') return;
+    tank.hp -= amt;
+    tank.flash = 0.22;
+    game.shake = Math.max(game.shake, 7);
+    spawnHit(tank.x, tank.y, tank.color);
+    beep(135, 0.17, 'sawtooth', 0.06, -75);
+    if (tank.hp <= 0) killTank(tank);
+  }
+
+  function killTank(tank) {
+    if (!tank.alive) return;
+    tank.alive = false;
+    tank.hp = 0;
+    explosion(tank.x, tank.y, tank.color);
+    game.shake = 20;
+    beep(72, 0.5, 'sawtooth', 0.12, -40);
+
+    var playerWon = (tank === ai);
+    if (playerWon) game.scoreP++; else game.scoreA++;
+    game.banner = playerWon ? '你得分' : '电脑得分';
+    game.bannerTime = 1.5;
+    game.roundTimer = 1.9;
+    game.state = 'roundOver';
+
+    if (game.scoreP >= TARGET_SCORE || game.scoreA >= TARGET_SCORE) {
+      game.matchWinner = (game.scoreP >= TARGET_SCORE) ? player : ai;
+    }
+  }
+
+  function updateBullets(dt) {
+    for (var i = bullets.length - 1; i >= 0; i--) {
+      var b = bullets[i];
+      b.life -= dt;
+      if (b.life <= 0) { bullets.splice(i, 1); continue; }
+
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 8) b.trail.shift();
+
+      var total = BULLET_SPEED * dt;
+      var steps = Math.max(1, Math.ceil(total / 4));
+      var sdt = dt / steps;
+      var dead = false;
+
+      for (var s = 0; s < steps && !dead; s++) {
+        var bounced = false;
+        var nx = b.x + b.vx * sdt;
+        if (circleWall(nx, b.y, BULLET_R)) { b.vx = -b.vx; b.bounces++; bounced = true; }
+        else b.x = nx;
+
+        var ny = b.y + b.vy * sdt;
+        if (circleWall(b.x, ny, BULLET_R)) { b.vy = -b.vy; b.bounces++; bounced = true; }
+        else b.y = ny;
+
+        if (bounced) {
+          spawnSparks(b.x, b.y);
+          var now = performance.now();
+          if (now - lastBounceSound > 45) { lastBounceSound = now; beep(720, 0.045, 'triangle', 0.022); }
+          if (b.bounces > MAX_BOUNCE) dead = true;
+        }
+        if (dead) break;
+
+        var tanks = [player, ai];
+        for (var t = 0; t < tanks.length; t++) {
+          var tank = tanks[t];
+          if (!tank.alive) continue;
+          if (tank === b.owner && b.bounces === 0) continue;
+          if (dist2(b.x, b.y, tank.x, tank.y) < (TANK_R + BULLET_R) * (TANK_R + BULLET_R)) {
+            damage(tank, 1);
+            dead = true;
+            break;
+          }
+        }
+      }
+      if (dead) bullets.splice(i, 1);
+    }
+  }
+
+  function separateTanks() {
+    if (!player.alive || !ai.alive) return;
+    var dx = ai.x - player.x, dy = ai.y - player.y;
+    var d = Math.hypot(dx, dy), minD = TANK_R * 2 + 2;
+    if (d > 0.001 && d < minD) {
+      var ov = (minD - d) / 2, nx = dx / d, ny = dy / d;
+      if (!circleWall(player.x - nx * ov, player.y - ny * ov, TANK_R)) { player.x -= nx * ov; player.y -= ny * ov; }
+      if (!circleWall(ai.x + nx * ov, ai.y + ny * ov, TANK_R)) { ai.x += nx * ov; ai.y += ny * ov; }
+    }
+  }
+
+  /* ---------------- player ---------------- */
+  function updatePlayer(dt) {
+    if (!player.alive) return;
+    player.cd = Math.max(0, player.cd - dt);
+    player.flash = Math.max(0, player.flash - dt);
+
+    var ox = player.x, oy = player.y;
+    var ix = 0, iy = 0;
+    if (keys['a'] || keys['arrowleft']) ix -= 1;
+    if (keys['d'] || keys['arrowright']) ix += 1;
+    if (keys['w'] || keys['arrowup']) iy -= 1;
+    if (keys['s'] || keys['arrowdown']) iy += 1;
+
+    if (ix !== 0 || iy !== 0) {
+      var len = Math.hypot(ix, iy);
+      ix /= len; iy /= len;
+      moveTank(player, ix, iy, PLAYER_SPEED, dt);
+      player.body = turnToward(player.body, Math.atan2(iy, ix), 16 * dt);
+    }
+
+    player.vx = (player.x - ox) / Math.max(dt, 1e-4);
+    player.vy = (player.y - oy) / Math.max(dt, 1e-4);
+
+    var aim = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    player.turret = turnToward(player.turret, aim, 22 * dt);
+
+    var wantsFire = firing || keys[' '];
+    if (wantsFire && player.cd <= 0 && bulletsFrom(player) < 4) {
+      shoot(player, player.turret);
+      player.cd = PLAYER_FIRE_CD;
+    }
+  }
+
+  /* ---------------- AI ---------------- */
+  function predictSamples(tank) {
+    var out = [{ t: 0, x: tank.x, y: tank.y }];
+    var x = tank.x, y = tank.y;
+    var vx = clamp(tank.vx, -PLAYER_SPEED, PLAYER_SPEED);
+    var vy = clamp(tank.vy, -PLAYER_SPEED, PLAYER_SPEED);
+    var sp = Math.hypot(vx, vy);
+    if (sp > PLAYER_SPEED) { vx = vx / sp * PLAYER_SPEED; vy = vy / sp * PLAYER_SPEED; }
+    var h = 0.02, time = 0, next = 0.1;
+    while (time < 1.15) {
+      if (!circleWall(x + vx * h, y, TANK_R)) x += vx * h;
+      if (!circleWall(x, y + vy * h, TANK_R)) y += vy * h;
+      time += h;
+      if (time >= next - 1e-9) { out.push({ t: time, x: x, y: y }); next += 0.1; }
+    }
+    return out;
+  }
+
+  function findBestShot(tank, samples, diff) {
+    var hitR = TANK_R + BULLET_R + 4;
+    var hit2 = hitR * hitR;
+    var n = diff.angles;
+    var best = null;
+
+    for (var i = 0; i < n; i++) {
+      var ang = i * TAU / n;
+      var ca = Math.cos(ang), sa = Math.sin(ang);
+      var start = muzzlePoint(tank, ang);
+      var x = start.x;
+      var y = start.y;
+      var dx = ca, dy = sa;
+      var traveled = 0, bounces = 0, ok = true, hitTime = -1;
+      var maxDist = 1050;
+
+      while (traveled < maxDist && bounces <= MAX_BOUNCE) {
+        var step = 7;
+        var nx2 = x + dx * step;
+        if (circleWall(nx2, y, BULLET_R)) { dx = -dx; bounces++; } else x = nx2;
+        var ny2 = y + dy * step;
+        if (circleWall(x, ny2, BULLET_R)) { dy = -dy; bounces++; } else y = ny2;
+        traveled += step;
+
+        if (bounces > 0 && traveled > 42) {
+          if (dist2(x, y, tank.x, tank.y) < (TANK_R + BULLET_R + 3) * (TANK_R + BULLET_R + 3)) { ok = false; break; }
+        }
+
+        var t = traveled / BULLET_SPEED;
+        if (t > 1.35) break;
+
+        var idx = Math.round(t / 0.1);
+        if (idx >= samples.length) idx = samples.length - 1;
+        var sp = samples[idx];
+        if (dist2(x, y, sp.x, sp.y) < hit2) { hitTime = t; break; }
+      }
+
+      if (ok && hitTime >= 0) {
+        var score = hitTime + bounces * 0.06 + Math.abs(angDiff(tank.turret, ang)) * 0.10;
+        if (!best || score < best.score) best = { angle: ang, score: score, time: hitTime, bounces: bounces };
+      }
+    }
+    return best;
+  }
+
+  function findDodge(tank) {
+    var best = null, bestT = Infinity;
+    var dangerR = TANK_R + BULLET_R + 15;
+    var danger2 = dangerR * dangerR;
+
+    for (var i = 0; i < bullets.length; i++) {
+      var b = bullets[i];
+      if (b.owner === tank) continue;
+      var rx = tank.x - b.x, ry = tank.y - b.y;
+      var vv = b.vx * b.vx + b.vy * b.vy;
+      if (vv < 1) continue;
+      var t = -(rx * b.vx + ry * b.vy) / vv;
+      if (t < 0.02 || t > 1.05) continue;
+      var cx = rx + b.vx * t, cy = ry + b.vy * t;
+      if (cx * cx + cy * cy > danger2) continue;
+      if (t >= bestT) continue;
+
+      var sp = Math.sqrt(vv);
+      var px = -b.vy / sp, py = b.vx / sp;
+      var s = (px * rx + py * ry) >= 0 ? 1 : -1;
+      var d1 = { x: px * s, y: py * s };
+      var d2 = { x: -px * s, y: -py * s };
+      var ok1 = !circleWall(tank.x + d1.x * 36, tank.y + d1.y * 36, TANK_R);
+      var ok2 = !circleWall(tank.x + d2.x * 36, tank.y + d2.y * 36, TANK_R);
+
+      var dir = null;
+      if (ok1 && !ok2) dir = d1;
+      else if (ok2 && !ok1) dir = d2;
+      else if (ok1 && ok2) dir = Math.random() < 0.5 ? d1 : d2;
+      if (dir) { best = dir; bestT = t; }
+    }
+    return best;
+  }
+
+  function planPath(tank) {
+    var pc = cellAt(player.x, player.y);
+    var sc = cellAt(tank.x, tank.y);
+    var best = null;
+
+    for (var dr = -8; dr <= 8; dr++) {
+      for (var dc = -8; dc <= 8; dc++) {
+        var c = pc.c + dc, r = pc.r + dr;
+        if (isWall(c, r)) continue;
+        var dd = Math.hypot(dc, dr);
+        if (dd < 3.2 || dd > 7.5) continue;
+        var wx = c * CELL + CELL / 2, wy = r * CELL + CELL / 2;
+        if (circleWall(wx, wy, TANK_R)) continue;
+        var score = Math.abs(dd - 5.2) * 0.9 + Math.hypot(wx - tank.x, wy - tank.y) * 0.012 + Math.random() * 1.1;
+        if (hasLOS(wx, wy, player.x, player.y)) score -= 1.7;
+        if (!best || score < best.score) best = { score: score, c: c, r: r };
+      }
+    }
+    if (!best) { tank.path = null; return; }
+
+    var path = astar(sc.c, sc.r, best.c, best.r);
+    if (path && path.length) {
+      tank.path = path.map(function (n) { return { x: n.c * CELL + CELL / 2, y: n.r * CELL + CELL / 2 }; });
+      tank.pathIndex = 0;
+    } else {
+      tank.path = null;
+    }
+  }
+
+  function aiThink(tank) {
+    var d = tank.diff;
+
+    if (Math.random() < d.dodge) {
+      var danger = findDodge(tank);
+      if (danger) {
+        tank.dodgeT = 0.32;
+        tank.dodgeDir = danger;
+      }
+    }
+
+    var samples = predictSamples(player);
+    var shot = findBestShot(tank, samples, d);
+    if (shot) {
+      tank.hasShot = true;
+      tank.shotAngle = shot.angle + (Math.random() - 0.5) * 2 * d.aimError;
+    } else {
+      tank.hasShot = false;
+    }
+
+    if (tank.navTimer <= 0 || !tank.path || tank.pathIndex >= tank.path.length) {
+      tank.navTimer = 0.7 + Math.random() * 0.4;
+      planPath(tank);
+    }
+  }
+
+  function updateAI(dt) {
+    if (!ai.alive) return;
+    var d = ai.diff;
+
+    ai.cd = Math.max(0, ai.cd - dt);
+    ai.think -= dt;
+    ai.navTimer -= dt;
+    ai.dodgeT -= dt;
+    ai.flash = Math.max(0, ai.flash - dt);
+
+    var ox = ai.x, oy = ai.y;
+
+    if (ai.think <= 0) {
+      ai.think = d.think;
+      aiThink(ai);
+    }
+
+    var mx = 0, my = 0;
+    if (ai.dodgeT > 0 && (ai.dodgeDir.x !== 0 || ai.dodgeDir.y !== 0)) {
+      mx = ai.dodgeDir.x; my = ai.dodgeDir.y;
+    } else if (ai.path && ai.pathIndex < ai.path.length) {
+      var wp = ai.path[ai.pathIndex];
+      var dx = wp.x - ai.x, dy = wp.y - ai.y;
+      var dd = Math.hypot(dx, dy);
+      if (dd < 10) ai.pathIndex++;
+      else { mx = dx / dd; my = dy / dd; }
+    }
+
+    if (mx !== 0 || my !== 0) {
+      var moved = moveTank(ai, mx, my, AI_SPEED, dt);
+      if (moved) ai.body = turnToward(ai.body, Math.atan2(my, mx), 14 * dt);
+    }
+
+    ai.vx = (ai.x - ox) / Math.max(dt, 1e-4);
+    ai.vy = (ai.y - oy) / Math.max(dt, 1e-4);
+
+    var aimAt;
+    if (ai.hasShot) aimAt = ai.shotAngle;
+    else aimAt = Math.atan2(player.y - ai.y, player.x - ai.x) + Math.sin(performance.now() / 900) * 0.12;
+
+    ai.turret = turnToward(ai.turret, aimAt, (ai.hasShot ? 16 : 8) * dt);
+
+    if (ai.hasShot && ai.cd <= 0 && Math.abs(angDiff(ai.turret, ai.shotAngle)) < 0.06 && bulletsFrom(ai) < 3) {
+      shoot(ai, ai.turret);
+      ai.cd = d.fireDelay + Math.random() * 0.1;
+    }
+  }
+
+  /* ---------------- update ---------------- */
+  function update(dt) {
+    if (game.state === 'playing') {
+      updatePlayer(dt);
+      updateAI(dt);
+      updateBullets(dt);
+      separateTanks();
+      updateParticles(dt);
+    } else if (game.state === 'countdown') {
+      game.countdown -= dt;
+      updateParticles(dt);
+      if (game.countdown <= 0) {
+        game.state = 'playing';
+        game.banner = '开战';
+        game.bannerTime = 0.7;
+      }
+    } else if (game.state === 'roundOver') {
+      game.roundTimer -= dt;
+      updateParticles(dt);
+      if (game.roundTimer <= 0) {
+        if (game.matchWinner) showResult();
+        else startRound();
+      }
+    }
+
+    game.shake = Math.max(0, game.shake - dt * 42);
+    if (game.state !== 'countdown') game.bannerTime = Math.max(0, game.bannerTime - dt);
+  }
+
+  function showResult() {
+    game.state = 'matchEnd';
+    var won = (game.matchWinner === player);
+    resultTitleEl.textContent = won ? '你赢了！' : '电脑赢了';
+    resultTitleEl.className = 'result-title ' + (won ? 'win' : 'lose');
+    resultScoreEl.innerHTML = game.scoreP + ' : ' + game.scoreA + '<span>最终比分</span>';
+    resultEl.classList.remove('hidden');
+    if (won) {
+      beep(523, 0.14, 'square', 0.05, 60);
+      setTimeout(function () { beep(659, 0.14, 'square', 0.05, 60); }, 130);
+      setTimeout(function () { beep(784, 0.3, 'square', 0.06, 120); }, 260);
+    } else {
+      beep(220, 0.3, 'sawtooth', 0.06, -90);
+      setTimeout(function () { beep(160, 0.5, 'sawtooth', 0.06, -60); }, 180);
+    }
+  }
+
+  function togglePause() {
+    if (game.state === 'playing') game.state = 'paused';
+    else if (game.state === 'paused') game.state = 'playing';
+  }
+
+  /* ---------------- drawing ---------------- */
+  function roundRect(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawFloor() {
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#0f1929');
+    g.addColorStop(0.55, '#0b1220');
+    g.addColorStop(1, '#070c14');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(90,150,215,0.05)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (var x = CELL; x < W; x += CELL) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); }
+    for (var y = CELL; y < H; y += CELL) { ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); }
+    ctx.stroke();
+  }
+
+  function drawWalls() {
+    for (var r = 0; r < ROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        if (grid[r][c] !== 1) continue;
+        var x = c * CELL, y = r * CELL;
+        var pad = 2;
+        var g = ctx.createLinearGradient(x, y, x, y + CELL);
+        g.addColorStop(0, '#2a3d57');
+        g.addColorStop(1, '#152134');
+        ctx.fillStyle = g;
+        roundRect(x + pad, y + pad, CELL - pad * 2, CELL - pad * 2, 6);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(120,190,255,0.10)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(150,210,255,0.11)';
+        ctx.fillRect(x + pad + 4, y + pad + 2, CELL - pad * 2 - 8, 2);
+      }
+    }
+  }
+
+  function buildBackground() {
+    bgCanvas.width = Math.round(W * DPR);
+    bgCanvas.height = Math.round(H * DPR);
+    var bctx = bgCanvas.getContext('2d', { alpha: false });
+    bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    var old = ctx;
+    ctx = bctx;
+    drawFloor();
+    drawWalls();
+    ctx = old;
+  }
+
+  function drawRings() {
+    for (var i = 0; i < rings.length; i++) {
+      var g = rings[i];
+      var a = g.life / g.maxLife;
+      ctx.save();
+      ctx.globalAlpha = a * 0.8;
+      ctx.strokeStyle = g.color;
+      ctx.lineWidth = 2 + a * 3;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, g.r, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawParticles() {
+    for (var i = 0; i < particles.length; i++) {
+      var p = particles[i];
+      var a = clamp(p.life / p.maxLife, 0, 1);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.4 + a * 0.6), 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawTank(t) {
+    // 阴影
+    ctx.save();
+    ctx.translate(t.x + 2, t.y + 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 17, 14, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    if (t.flash > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t.flash * 3.2);
+      ctx.strokeStyle = t.light;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 19, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 履带
+    ctx.save();
+    ctx.rotate(t.body);
+    ctx.fillStyle = t.dark;
+    roundRect(-17, -15, 34, 7, 3); ctx.fill();
+    roundRect(-17, 8, 34, 7, 3); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    for (var i = -14; i <= 12; i += 7) {
+      ctx.fillRect(i, -15, 3, 7);
+      ctx.fillRect(i, 8, 3, 7);
+    }
+    // 车体
+    ctx.fillStyle = t.color;
+    roundRect(-13, -11, 26, 22, 6); ctx.fill();
+    ctx.strokeStyle = t.light;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    roundRect(-9, -8, 18, 6, 3); ctx.fill();
+    ctx.restore();
+
+    // 炮塔
+    ctx.save();
+    ctx.rotate(t.turret);
+    ctx.fillStyle = t.dark;
+    roundRect(4, -4, 22, 8, 3); ctx.fill();
+    ctx.fillStyle = t.light;
+    roundRect(20, -5, 5, 10, 2); ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, TAU);
+    ctx.fillStyle = t.color; ctx.fill();
+    ctx.strokeStyle = t.light; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-2, -2, 3, 0, TAU);
+    ctx.fillStyle = 'rgba(255,255,255,0.32)'; ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+
+    // 血条
+    var w = 34, bx = t.x - w / 2, by = t.y - 29;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    roundRect(bx - 1, by - 1, w + 2, 6, 3); ctx.fill();
+    var ratio = Math.max(0, t.hp / t.maxHp);
+    ctx.fillStyle = ratio > 0.66 ? '#5be38a' : (ratio > 0.33 ? '#ffcf5b' : '#ff5f5f');
+    roundRect(bx, by, w * ratio, 4, 2); ctx.fill();
+  }
+
+  function drawTanks() {
+    if (ai.alive) drawTank(ai);
+    if (player.alive) drawTank(player);
+  }
+
+  function drawBullets() {
+    for (var i = 0; i < bullets.length; i++) {
+      var b = bullets[i];
+      var col = (b.owner === player) ? '124,232,255' : '255,160,110';
+      for (var j = 1; j < b.trail.length; j++) {
+        var p0 = b.trail[j - 1], p1 = b.trail[j];
+        var a = (j / b.trail.length) * 0.4;
+        ctx.strokeStyle = 'rgba(' + col + ',' + a.toFixed(3) + ')';
+        ctx.lineWidth = 1 + (j / b.trail.length) * 2.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+      var glow = b.owner === player ? glowP : glowE;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.9;
+      ctx.drawImage(glow, b.x - 17, b.y - 17, 34, 34);
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, BULLET_R, 0, TAU);
+      ctx.fillStyle = b.owner === player ? '#d6faff' : '#ffe0c0';
+      ctx.fill();
+    }
+  }
+
+  function drawCrosshair() {
+    if (!mouse.on) return;
+    if (game.state !== 'playing' && game.state !== 'countdown' && game.state !== 'paused') return;
+    var x = mouse.x, y = mouse.y;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(120,230,255,0.85)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(x, y, 9, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 15, y); ctx.lineTo(x - 5, y);
+    ctx.moveTo(x + 5, y); ctx.lineTo(x + 15, y);
+    ctx.moveTo(x, y - 15); ctx.lineTo(x, y - 5);
+    ctx.moveTo(x, y + 5); ctx.lineTo(x, y + 15);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(180,245,255,0.9)';
+    ctx.beginPath();
+    ctx.arc(x, y, 1.8, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawHpPips(x, y, hp, color) {
+    for (var i = 0; i < 3; i++) {
+      ctx.fillStyle = i < hp ? color : 'rgba(255,255,255,0.12)';
+      roundRect(x + i * 18, y, 14, 9, 3);
+      ctx.fill();
+    }
+  }
+
+  function drawHUD() {
+    ctx.save();
+    ctx.textBaseline = 'middle';
+
+    ctx.textAlign = 'left';
+    ctx.font = '700 15px "Segoe UI","Microsoft YaHei",sans-serif';
+    drawHpPips(22, 21, player.hp, '#5be38a');
+    ctx.fillStyle = '#8fdcff';
+    ctx.fillText('你', 84, 26);
+
+    ctx.textAlign = 'right';
+    drawHpPips(W - 22 - 50, 21, ai.hp, '#ff6b6b');
+    ctx.fillStyle = '#ffb3b3';
+    ctx.fillText('电脑 · ' + ai.diff.name, W - 84, 26);
+
+    ctx.textAlign = 'center';
+    ctx.font = '800 28px "Segoe UI","Microsoft YaHei",sans-serif';
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillText(game.scoreP + ' : ' + game.scoreA, W / 2 + 1, 28);
+    ctx.fillStyle = '#eaf4ff';
+    ctx.fillText(game.scoreP + ' : ' + game.scoreA, W / 2, 26);
+
+    ctx.font = '500 11px "Segoe UI","Microsoft YaHei",sans-serif';
+    ctx.fillStyle = 'rgba(150,180,215,0.6)';
+    ctx.fillText('先到 ' + TARGET_SCORE + ' 分获胜', W / 2, 45);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(140,170,205,0.55)';
+    ctx.fillText('P 暂停　·　M 静音' + (muted ? '（已静音）' : ''), W / 2, H - 14);
+
+    ctx.restore();
+  }
+
+  function drawBanner() {
+    if (game.bannerTime <= 0 || !game.banner) return;
+    var a = Math.min(1, game.bannerTime * 1.6);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 40px "Segoe UI","Microsoft YaHei",sans-serif';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillText(game.banner, W / 2 + 2, H / 2 - 42);
+    ctx.fillStyle = '#eaf6ff';
+    ctx.fillText(game.banner, W / 2, H / 2 - 44);
+
+    if (game.state === 'countdown') {
+      var num = Math.max(1, Math.ceil(game.countdown));
+      ctx.font = '800 76px "Segoe UI","Microsoft YaHei",sans-serif';
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillText(num, W / 2 + 2, H / 2 + 52);
+      ctx.fillStyle = '#7fe3ff';
+      ctx.fillText(num, W / 2, H / 2 + 50);
+    }
+    ctx.restore();
+  }
+
+  function drawPause() {
+    ctx.save();
+    ctx.fillStyle = 'rgba(5,9,16,0.62)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 46px "Segoe UI","Microsoft YaHei",sans-serif';
+    ctx.fillStyle = '#dff2ff';
+    ctx.fillText('已暂停', W / 2, H / 2 - 12);
+    ctx.font = '600 16px "Segoe UI","Microsoft YaHei",sans-serif';
+    ctx.fillStyle = 'rgba(150,185,220,0.8)';
+    ctx.fillText('按 P 继续', W / 2, H / 2 + 34);
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    var sx = (Math.random() - 0.5) * game.shake;
+    var sy = (Math.random() - 0.5) * game.shake;
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    ctx.drawImage(bgCanvas, 0, 0, W, H);
+    drawRings();
+    drawTanks();
+    drawBullets();
+    drawParticles();
+    drawCrosshair();
+
+    ctx.restore();
+
+    drawHUD();
+    drawBanner();
+    if (game.state === 'paused') drawPause();
+  }
+
+  /* ---------------- input ---------------- */
+  function updateMouse(e) {
+    var rect = canvas.getBoundingClientRect();
+    mouse.x = (e.clientX - rect.left) * W / rect.width;
+    mouse.y = (e.clientY - rect.top) * H / rect.height;
+    mouse.on = true;
+  }
+
+  canvas.addEventListener('pointermove', updateMouse);
+  canvas.addEventListener('pointerdown', function (e) {
+    updateMouse(e);
+    if (e.button === 0) {
+      firing = true;
+      ensureAudio();
+    }
+  });
+  canvas.addEventListener('pointerleave', function () { mouse.on = false; });
+  window.addEventListener('pointerup', function () { firing = false; });
+
+  window.addEventListener('keydown', function (e) {
+    var k = e.key.toLowerCase();
+    if (k === ' ' || k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright') e.preventDefault();
+    keys[k] = true;
+    if (k === 'p') togglePause();
+    if (k === 'm') { muted = !muted; if (!muted) ensureAudio(); }
+  });
+  window.addEventListener('keyup', function (e) {
+    keys[e.key.toLowerCase()] = false;
+  });
+
+  /* ---------------- overlays ---------------- */
+  var selectedDiff = 'hard';
+  var diffButtons = document.querySelectorAll('.diffs button');
+  for (var i = 0; i < diffButtons.length; i++) {
+    (function (btn) {
+      btn.addEventListener('click', function () {
+        selectedDiff = btn.getAttribute('data-diff');
+        for (var j = 0; j < diffButtons.length; j++) diffButtons[j].classList.remove('active');
+        btn.classList.add('active');
+        ensureAudio();
+      });
+    })(diffButtons[i]);
+  }
+
+  document.getElementById('startBtn').addEventListener('click', function () {
+    ensureAudio();
+    if (document.activeElement) document.activeElement.blur();
+    startMatch(selectedDiff);
+  });
+
+  document.getElementById('replayBtn').addEventListener('click', function () {
+    ensureAudio();
+    resultEl.classList.add('hidden');
+    startMatch(game.diff);
+  });
+
+  document.getElementById('backMenuBtn').addEventListener('click', function () {
+    resultEl.classList.add('hidden');
+    menuEl.classList.remove('hidden');
+    game.state = 'menu';
+    game.matchWinner = null;
+    resetRound();
+  });
+
+  /* ---------------- loop ---------------- */
+  var last = performance.now();
+  function loop(now) {
+    var dt = Math.min(0.033, (now - last) / 1000);
+    last = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  buildBackground();
+  resetRound();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
