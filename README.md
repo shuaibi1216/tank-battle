@@ -2,7 +2,7 @@
 
 一个跑在浏览器里的 2D 坦克对战小游戏：你开蓝坦克，电脑开红坦克，**子弹会撞墙反弹，也可能打中自己**。整个游戏只有一个 `index.html`，零依赖、纯 Canvas 2D 实现。
 
-> 在线试玩：`https://<你的用户名>.github.io/tank-battle/`（开启 GitHub Pages 后替换成真实地址）
+> **在线试玩：<https://shuaibi1216.github.io/tank-battle/>**
 
 ## 玩法
 
