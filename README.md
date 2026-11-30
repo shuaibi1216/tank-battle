@@ -52,6 +52,11 @@ AI 在打不到你的时候也会去抢补给，所以别让它白拿。
 - 任意系统：直接用浏览器打开 `index.html`
 - 调试参数：`index.html?auto=1&diff=hard` 可跳过菜单直接开打
 
+## 部署
+
+- 主站：GitHub Pages，推送到 `main` 后自动发布（`https://shuaibi1216.github.io/tank-battle/`）。
+- 备用站：Cloudflare Pages。先 `npx wrangler@latest login` 授权一次，再执行 `deploy-cloudflare.ps1`，目标域名 `https://tank-battle.pages.dev`。
+
 ## 许可
 
 MIT
