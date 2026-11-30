@@ -2,7 +2,7 @@
 # 用法：
 #   1) 首次：npx wrangler@latest login      # 浏览器里点「允许」，只需一次
 #   2) 部署：powershell -ExecutionPolicy Bypass -File .\deploy-cloudflare.ps1
-# 首次部署后地址为 https://tank-battle.pages.dev
+# 线上地址：https://tank-battle-8po.pages.dev
 
 $ErrorActionPreference = 'Stop'
 $root  = $PSScriptRoot
