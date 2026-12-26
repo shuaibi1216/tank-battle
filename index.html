@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>坦克动荡 · 人机对战</title>
+<title>坦克动荡 · Q-learning 强化学习对战</title>
 <style>
   *{box-sizing:border-box;}
   html,body{height:100%;margin:0;background:radial-gradient(circle at 50% 18%,#162133 0%,#070a10 68%);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;color:#e8f1ff;overflow:hidden;user-select:none;}
@@ -27,7 +27,7 @@
   }
   .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 38%,rgba(12,22,38,.8),rgba(4,7,12,.95));backdrop-filter:blur(7px);z-index:10;transition:opacity .18s ease;}
   .overlay.hidden{display:none;}
-  .panel{width:min(580px,92vw);padding:34px 40px 30px;border-radius:22px;background:linear-gradient(160deg,rgba(24,37,58,.97),rgba(9,15,26,.99));border:1px solid rgba(90,160,230,.25);box-shadow:0 30px 90px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);text-align:center;}
+  .panel{width:min(580px,92vw);max-height:94vh;overflow-y:auto;padding:34px 40px 30px;border-radius:22px;background:linear-gradient(160deg,rgba(24,37,58,.97),rgba(9,15,26,.99));border:1px solid rgba(90,160,230,.25);box-shadow:0 30px 90px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);text-align:center;}
   h1{margin:0;font-size:clamp(30px,5.2vw,48px);letter-spacing:.1em;font-weight:800;background:linear-gradient(90deg,#6fe6ff,#4b8dff 55%,#ff6b6b);-webkit-background-clip:text;background-clip:text;color:transparent;}
   h1 small{display:block;margin-top:8px;font-size:.34em;letter-spacing:.42em;font-weight:600;color:#93aecf;-webkit-text-fill-color:#93aecf;}
   .sub{margin:8px 0;color:#9fb4cf;font-size:14px;line-height:1.8;}
@@ -51,6 +51,23 @@
   #replayBtn:hover{filter:brightness(1.12);}
   #backMenuBtn{background:rgba(22,34,52,.9);color:#a9c2df;}
   #backMenuBtn:hover{border-color:rgba(120,200,255,.55);color:#e6f4ff;}
+  .modes{display:flex;gap:10px;justify-content:center;margin:16px 0 4px;}
+  .modes button{flex:1;max-width:190px;padding:11px 8px;border-radius:11px;border:1px solid rgba(255,170,110,.32);background:rgba(48,30,20,.82);color:#ffd2ae;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;}
+  .modes button.active{background:linear-gradient(160deg,rgba(255,130,70,.38),rgba(150,60,30,.32));border-color:rgba(255,190,130,.85);color:#fff;box-shadow:0 0 22px rgba(255,130,70,.28);}
+  .rl-actions{display:flex;gap:8px;margin-top:10px;}
+  .rl-actions button{flex:1;padding:10px 4px;border-radius:10px;border:1px solid rgba(120,200,255,.28);background:rgba(18,34,52,.88);color:#b9d9f5;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;}
+  .rl-actions button:hover{border-color:rgba(140,225,255,.65);color:#fff;}
+  #rlStats{margin:12px 0 0;color:#9fd8c9;font-size:13px;line-height:1.65;min-height:42px;}
+  #rlChart{width:100%;height:64px;margin-top:8px;border:1px solid rgba(120,200,255,.16);border-radius:10px;background:rgba(5,12,20,.55);}
+  #trainPanel{position:fixed;left:12px;top:12px;z-index:8;width:min(330px,calc(100vw - 24px));padding:13px 15px;border-radius:15px;background:rgba(8,17,28,.88);border:1px solid rgba(255,170,110,.35);box-shadow:0 16px 44px rgba(0,0,0,.45);backdrop-filter:blur(6px);display:none;}
+  #trainPanel.on{display:block;}
+  #trainPanel h2{margin:0 0 6px;font-size:16px;color:#ffd2ae;letter-spacing:.06em;}
+  #trainStats{font-size:13px;line-height:1.65;color:#cfe6ff;white-space:pre-line;}
+  #trainChart{width:100%;height:70px;margin:8px 0;border-radius:9px;background:rgba(0,0,0,.28);}
+  .train-btns{display:flex;gap:6px;flex-wrap:wrap;}
+  .train-btns button{flex:1;padding:8px 4px;border-radius:9px;border:1px solid rgba(140,200,255,.3);background:rgba(20,38,58,.9);color:#cfe6ff;font-weight:700;cursor:pointer;font-family:inherit;}
+  .train-btns button.active{border-color:#ffb37a;color:#fff;background:rgba(130,64,28,.85);}
+  @media (max-height:720px){.panel{padding:22px 28px 20px}.sub{line-height:1.55}.diffs{margin:12px 0 10px}#rlChart{display:none}}
 </style>
 </head>
 <body>
@@ -71,7 +88,11 @@
     <div class="panel">
       <h1>坦克动荡<small>PERSON VS MACHINE</small></h1>
       <p class="sub" id="hintMain"><b>WASD / 方向键</b> 移动　·　<b>鼠标</b> 瞄准　·　<b>左键 / 空格</b> 开火</p>
-      <p class="sub" id="hintSub">子弹会在墙壁间反弹，也可能打中自己 —— 小心。</p>
+      <p class="sub" id="hintSub">子弹会在墙壁间反弹，也可能打中自己 —— 小心。红坦克默认由 <b>Q-learning</b> 决定移动与开火。</p>
+      <div class="modes" aria-label="电脑对手模式">
+        <button data-mode="rl" class="active">强化学习 AI</button>
+        <button data-mode="classic">经典 A* AI</button>
+      </div>
       <p class="sub" id="hintRotate" style="display:none;color:#ffd166">横屏游玩视野更宽，建议把手机横过来</p>
       <div class="diffs">
         <button data-diff="easy">简单</button>
@@ -79,9 +100,28 @@
         <button data-diff="hard" class="active">高手</button>
       </div>
       <button id="startBtn">开始对战</button>
-      <p class="hint">先拿到 5 分者获胜　·　P 暂停　·　M 静音</p>
+      <div class="rl-actions">
+        <button id="pretrainBtn" type="button">快速预训练 1000 回合</button>
+        <button id="trainBtn" type="button">观看 AI 训练</button>
+        <button id="resetQBtn" type="button">重置 Q 表</button>
+      </div>
+      <p id="rlStats">Q-learning 尚未训练</p>
+      <canvas id="rlChart" width="520" height="128" aria-label="训练奖励曲线"></canvas>
+      <p class="hint">先拿到 5 分者获胜　·　P 暂停　·　M 静音　·　Q 表保存在本机浏览器</p>
     </div>
   </div>
+
+  <aside id="trainPanel" aria-live="polite">
+    <h2>Q-learning 训练中</h2>
+    <div id="trainStats">准备训练…</div>
+    <canvas id="trainChart" width="600" height="140" aria-label="实时训练曲线"></canvas>
+    <div class="train-btns">
+      <button data-speed="1">1×</button>
+      <button data-speed="5">5×</button>
+      <button data-speed="20" class="active">20×</button>
+      <button id="stopTrainBtn" type="button">结束训练</button>
+    </div>
+  </aside>
 
   <div id="result" class="overlay hidden">
     <div class="panel">
@@ -95,6 +135,7 @@
   </div>
 </div>
 
+<script src="rl-agent.js"></script>
 <script>
 (function () {
   'use strict';
@@ -113,6 +154,9 @@
   var resultEl = document.getElementById('result');
   var resultTitleEl = document.getElementById('resultTitle');
   var resultScoreEl = document.getElementById('resultScore');
+  var rlStatsEl = document.getElementById('rlStats');
+  var trainPanelEl = document.getElementById('trainPanel');
+  var trainStatsEl = document.getElementById('trainStats');
 
   var IS_TOUCH = window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window);
 
@@ -301,6 +345,8 @@
   ai.diff = DIFFS.hard;
   ai.path = null; ai.pathIndex = 0; ai.think = 0.05; ai.navTimer = 0;
   ai.hasShot = false; ai.shotAngle = 0; ai.dodgeT = 0; ai.dodgeDir = { x: 0, y: 0 };
+  ai.rlAction = 0; ai.rlMove = { x: 0, y: 0 }; ai.rlFire = false;
+  player.botThink = 0; player.botMove = { x: 0, y: 0 }; player.botStrafe = 1;
 
   var bullets = [];
   var particles = [];
@@ -313,12 +359,320 @@
     state: 'menu', scoreP: 0, scoreA: 0, round: 0,
     countdown: 0, roundTimer: 0, banner: '', bannerTime: 0,
     shake: 0, matchWinner: null, diff: 'hard',
-    slow: 0, pickupTimer: 7, killBounces: 0
+    slow: 0, pickupTimer: 7, killBounces: 0,
+    mode: 'rl', training: false, trainSpeed: 20, episodeTime: 0
   };
 
   var keys = {};
   var firing = false;
   var mouse = { x: W / 2, y: H / 2, on: false };
+
+  /* ---------------- Q-learning ----------------
+   * 红坦克的高层决策由表格型 Q-learning 学出来：每 0.12 秒观察一次
+   * 离散状态，在 18 个动作（9 个移动方向 × 开火/不开火）中用
+   * epsilon-greedy 选动作，再用 Bellman 方程更新 Q 表。
+   * 炮塔的精确瞄准仍使用原有弹道求解器，这属于分层强化学习：
+   * Q-learning 决定“往哪走、什么时候打”，求解器负责“炮口指向哪”。
+   */
+  var RL_STORAGE_KEY = 'tankBattleQLearningV1';
+  var rlAgent = new TankRL.QLearningAgent({ alpha: 0.12, gamma: 0.92 });
+  var rl = {
+    decisionTimer: 0,
+    prevState: null,
+    prevAction: null,
+    prevDistance: 0,
+    prevLOS: false,
+    prevX: 0,
+    prevY: 0,
+    pendingReward: 0,
+    episodeReward: 0,
+    episodeActive: false,
+    lastActionText: '等待决策'
+  };
+
+  function loadRL() {
+    try {
+      var raw = localStorage.getItem(RL_STORAGE_KEY);
+      if (raw) rlAgent.load(JSON.parse(raw));
+    } catch (e) { /* localStorage 不可用时只用内存中的 Q 表 */ }
+  }
+
+  function saveRL() {
+    try { localStorage.setItem(RL_STORAGE_KEY, JSON.stringify(rlAgent.serialize())); }
+    catch (e) { /* 忽略隐私模式/容量错误，不影响游戏 */ }
+  }
+
+  function rlSummary() {
+    var recentWin = Math.round(rlAgent.winRate(50) * 100);
+    var recentReward = rlAgent.averageReward(50).toFixed(1);
+    return '已训练 ' + rlAgent.episodes + ' 回合 · Q 表状态 ' + rlAgent.q.size +
+      ' 个 · 探索率 ε=' + rlAgent.epsilon().toFixed(2) +
+      '\n最近 50 回合胜率 ' + recentWin + '% · 平均奖励 ' + recentReward +
+      ' · 累计胜/负/平 ' + rlAgent.wins + '/' + rlAgent.losses + '/' + rlAgent.draws;
+  }
+
+  function drawRLChart(canvasEl) {
+    if (!canvasEl) return;
+    var c = canvasEl.getContext('2d');
+    var w = canvasEl.width, h = canvasEl.height;
+    c.clearRect(0, 0, w, h);
+    c.fillStyle = 'rgba(8,18,30,0.92)';
+    c.fillRect(0, 0, w, h);
+    var rows = rlAgent.history.slice(-100);
+    c.strokeStyle = 'rgba(140,190,235,0.28)';
+    c.beginPath(); c.moveTo(34, h / 2); c.lineTo(w - 10, h / 2); c.stroke();
+    c.fillStyle = 'rgba(190,220,250,0.78)';
+    c.font = '20px "Segoe UI","Microsoft YaHei",sans-serif';
+    c.fillText('每回合奖励（最近100回合）', 36, 26);
+    if (rows.length < 2) {
+      c.fillText('训练后这里会画出奖励曲线', 36, h / 2 + 34);
+      return;
+    }
+    var min = Infinity, max = -Infinity;
+    rows.forEach(function (r) { min = Math.min(min, r.reward); max = Math.max(max, r.reward); });
+    if (max - min < 1) { max += 0.5; min -= 0.5; }
+    c.strokeStyle = '#ffb37a';
+    c.lineWidth = 3;
+    c.beginPath();
+    rows.forEach(function (r, i) {
+      var x = 36 + (w - 48) * i / (rows.length - 1);
+      var y = h - 18 - (h - 58) * (r.reward - min) / (max - min);
+      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+    });
+    c.stroke();
+    c.lineWidth = 1;
+    c.fillStyle = 'rgba(255,210,174,0.9)';
+    c.fillText(max.toFixed(0), 2, 48);
+    c.fillText(min.toFixed(0), 2, h - 14);
+  }
+
+  function refreshRLUI() {
+    if (rlStatsEl) rlStatsEl.textContent = rlSummary();
+    drawRLChart(document.getElementById('rlChart'));
+    if (trainStatsEl && game.training) {
+      trainStatsEl.textContent = rlSummary() +
+        '\n本回合奖励 ' + rl.episodeReward.toFixed(1) +
+        ' · 当前动作：' + rl.lastActionText +
+        '\n蓝坦克是脚本陪练，红坦克正在试错学习。';
+      drawRLChart(document.getElementById('trainChart'));
+    }
+  }
+
+  function wallMaskAt(tank) {
+    var mask = 0, probe = CELL * 0.72;
+    if (circleWall(tank.x + probe, tank.y, TANK_R)) mask |= 1;
+    if (circleWall(tank.x, tank.y + probe, TANK_R)) mask |= 2;
+    if (circleWall(tank.x - probe, tank.y, TANK_R)) mask |= 4;
+    if (circleWall(tank.x, tank.y - probe, TANK_R)) mask |= 8;
+    return mask;
+  }
+
+  function threatBin() {
+    var best = null, bestT = Infinity;
+    for (var i = 0; i < bullets.length; i++) {
+      var b = bullets[i];
+      if (b.owner === ai) continue;
+      var rx = ai.x - b.x, ry = ai.y - b.y;
+      var vv = b.vx * b.vx + b.vy * b.vy;
+      if (vv < 1) continue;
+      var t = -(rx * b.vx + ry * b.vy) / vv;
+      if (t < 0 || t > 0.85) continue;
+      var cx = rx + b.vx * t, cy = ry + b.vy * t;
+      if (cx * cx + cy * cy > 42 * 42 || t >= bestT) continue;
+      bestT = t;
+      best = 1 + (TankRL.directionBin(b.x - ai.x, b.y - ai.y) % 4);
+    }
+    return best || 0;
+  }
+
+  function rlObservation(shotReady) {
+    var dx = player.x - ai.x, dy = player.y - ai.y;
+    var distance = Math.hypot(dx, dy);
+    var los = hasLOS(ai.x, ai.y, player.x, player.y);
+    return {
+      distance: distance,
+      los: los,
+      key: TankRL.encodeState({
+        relDir: TankRL.directionBin(dx, dy),
+        distance: TankRL.distanceBin(distance),
+        los: los,
+        threat: threatBin() ? 1 : 0,
+        wallNear: wallMaskAt(ai) !== 0,
+        shotReady: !!shotReady
+      })
+    };
+  }
+
+  function rlActionText(action) {
+    var names = ['原地', '向东', '向东南', '向南', '向西南', '向西', '向西北', '向北', '向东北'];
+    return names[action % 9] + (action >= 9 ? ' + 开火' : ' + 不开火');
+  }
+
+  function beginRLEpisode() {
+    rl.prevState = null;
+    rl.prevAction = null;
+    rl.pendingReward = 0;
+    rl.episodeReward = 0;
+    rl.decisionTimer = 0;
+    rl.episodeActive = (game.mode === 'rl' || game.training);
+    game.episodeTime = 0;
+  }
+
+  function finishRLEpisode(result, terminalReward) {
+    if (!rl.episodeActive) return;
+    var obs = rlObservation(ai.hasShot);
+    var reward = rl.pendingReward + (terminalReward || 0);
+    if (rl.prevState != null) {
+      rlAgent.learn(rl.prevState, rl.prevAction, reward, obs.key, true);
+      rl.episodeReward += reward;
+    }
+    rlAgent.finishEpisode(rl.episodeReward, result);
+    rl.episodeActive = false;
+    rl.prevState = null;
+    rl.prevAction = null;
+    rl.pendingReward = 0;
+    saveRL();
+    refreshRLUI();
+  }
+
+  function rlDecide() {
+    // 先算弹道解，shotReady 是状态的一部分：Q-learning 需要知道
+    // “现在开火有没有命中机会”，否则只能靠 LOS 猜。
+    var shotDiff = game.training
+      ? { angles: Math.min(32, ai.diff.angles), timeBudgetMs: 1.5 }
+      : { angles: ai.diff.angles, timeBudgetMs: 3 };
+    var shot = findBestShot(ai, predictSamples(player), shotDiff);
+    if (shot) {
+      ai.hasShot = true;
+      ai.shotAngle = shot.angle + (Math.random() - 0.5) * ai.diff.aimError;
+    } else {
+      ai.hasShot = false;
+      ai.shotAngle = Math.atan2(player.y - ai.y, player.x - ai.x);
+    }
+    var obs = rlObservation(ai.hasShot);
+
+    // 先结算上一个动作：事件奖励 + 距离/视野塑形奖励 - 时间成本。
+    if (rl.prevState != null) {
+      var reward = rl.pendingReward - 0.03;
+      reward += clamp((rl.prevDistance - obs.distance) * 0.004, -0.06, 0.06);
+      if (obs.los && !rl.prevLOS) reward += 0.18;
+      if (obs.los && obs.distance >= 170 && obs.distance <= 430) reward += 0.04;
+      if (obs.distance < 125) reward -= 0.035; // 太贴脸容易被反打
+      if (rl.prevAction >= 9 && rl.prevCooldownReady === false) reward -= 0.18;
+      var intended = TankRL.MOVE_VECTORS[rl.prevAction % 9];
+      var actual = Math.hypot(ai.x - rl.prevX, ai.y - rl.prevY);
+      if ((intended.x || intended.y) && actual < 2) reward -= 0.28; // 撞墙没走动
+      if (rl.prevAction >= 9 && !rl.prevShotReady) reward -= 0.35; // 没有射击解还乱开火
+      rlAgent.learn(rl.prevState, rl.prevAction, reward, obs.key, false);
+      rl.episodeReward += reward;
+    }
+    rl.pendingReward = 0;
+
+    // 正常对战也继续学习，但探索率封顶，避免没训练时乱打一通。
+    var explore = game.training || game.mode === 'rl';
+    var eps = game.training ? rlAgent.epsilon() : Math.min(0.08, rlAgent.epsilon());
+    var action = rlAgent.choose(obs.key, explore, eps);
+    ai.rlAction = action;
+    ai.rlMove = TankRL.MOVE_VECTORS[action % 9];
+    ai.rlFire = action >= 9;
+    rl.lastActionText = rlActionText(action);
+
+    rl.prevState = obs.key;
+    rl.prevAction = action;
+    rl.prevDistance = obs.distance;
+    rl.prevLOS = obs.los;
+    rl.prevX = ai.x;
+    rl.prevY = ai.y;
+    rl.prevCooldownReady = ai.cd <= 0;
+    rl.prevShotReady = ai.hasShot;
+  }
+
+  function updateRLAI(dt) {
+    if (!ai.alive) return;
+    ai.cd = Math.max(0, ai.cd - dt);
+    ai.flash = Math.max(0, ai.flash - dt);
+    ai.muzzle = Math.max(0, ai.muzzle - dt);
+    ai.speedT = Math.max(0, ai.speedT - dt);
+    ai.spreadT = Math.max(0, ai.spreadT - dt);
+    rl.decisionTimer -= dt;
+    if (rl.decisionTimer <= 0) {
+      rl.decisionTimer = 0.12;
+      rlDecide();
+    }
+
+    var ox = ai.x, oy = ai.y;
+    var mx = ai.rlMove.x, my = ai.rlMove.y;
+    if (mx || my) {
+      var len = Math.hypot(mx, my);
+      var speed = PLAYER_SPEED * (ai.speedT > 0 ? 1.38 : 1);
+      if (moveTank(ai, mx / len, my / len, speed, dt)) {
+        ai.track += speed * dt;
+        ai.body = turnToward(ai.body, Math.atan2(my, mx), 14 * dt);
+      }
+    }
+    ai.vx = (ai.x - ox) / Math.max(dt, 1e-4);
+    ai.vy = (ai.y - oy) / Math.max(dt, 1e-4);
+
+    var aimAt = ai.hasShot ? ai.shotAngle : Math.atan2(player.y - ai.y, player.x - ai.x);
+    ai.turret = turnToward(ai.turret, aimAt, 16 * dt);
+
+    if (ai.rlFire && ai.cd <= 0 && Math.abs(angDiff(ai.turret, aimAt)) < 0.08 && bulletsFrom(ai) < 3) {
+      shoot(ai, ai.turret);
+      ai.cd = ai.diff.fireDelay + Math.random() * 0.08;
+      rl.pendingReward -= 0.05; // 开火成本，逼它学会挑时机
+    }
+  }
+
+  // 训练模式的蓝坦克陪练：靠近、横移、能看见就开火。它不学习，
+  // 作用是给红坦克一个稳定对手，方便观察奖励和胜率变化。
+  function updateTrainingOpponent(dt) {
+    if (!player.alive) return;
+    player.cd = Math.max(0, player.cd - dt);
+    player.flash = Math.max(0, player.flash - dt);
+    player.muzzle = Math.max(0, player.muzzle - dt);
+    player.speedT = Math.max(0, player.speedT - dt);
+    player.spreadT = Math.max(0, player.spreadT - dt);
+    player.botThink -= dt;
+    var dx = ai.x - player.x, dy = ai.y - player.y;
+    var dist = Math.hypot(dx, dy) || 1;
+    if (player.botThink <= 0) {
+      player.botThink = 0.28;
+      if (Math.random() < 0.22) player.botStrafe *= -1;
+      var radial = dist > 330 ? 1 : (dist < 190 ? -0.75 : 0.12);
+      var tx = dx / dist * radial + (-dy / dist) * player.botStrafe * 0.72;
+      var ty = dy / dist * radial + (dx / dist) * player.botStrafe * 0.72;
+      var candidates = [[tx, ty], [ty, -tx], [-ty, tx], [dx / dist, dy / dist], [-dx / dist, -dy / dist]];
+      player.botMove = { x: tx, y: ty };
+      for (var i = 0; i < candidates.length; i++) {
+        var cx = candidates[i][0], cy = candidates[i][1];
+        var cl = Math.hypot(cx, cy) || 1;
+        if (!circleWall(player.x + cx / cl * 34, player.y + cy / cl * 34, TANK_R)) {
+          player.botMove = { x: cx / cl, y: cy / cl };
+          break;
+        }
+      }
+    }
+    var ox = player.x, oy = player.y;
+    var speed = PLAYER_SPEED * 0.78 * (player.speedT > 0 ? 1.38 : 1);
+    if (moveTank(player, player.botMove.x, player.botMove.y, speed, dt)) {
+      player.track += speed * dt;
+      player.body = turnToward(player.body, Math.atan2(player.botMove.y, player.botMove.x), 14 * dt);
+    }
+    player.vx = (player.x - ox) / Math.max(dt, 1e-4);
+    player.vy = (player.y - oy) / Math.max(dt, 1e-4);
+    var lead = clamp(dist / BULLET_SPEED, 0, 0.8);
+    var aim = Math.atan2(ai.y + ai.vy * lead * 0.30 - player.y, ai.x + ai.vx * lead * 0.30 - player.x) + (Math.random() - 0.5) * 0.055;
+    player.turret = turnToward(player.turret, aim, 15 * dt);
+    if (player.cd <= 0 && hasLOS(player.x, player.y, ai.x, ai.y) &&
+        Math.abs(angDiff(player.turret, aim)) < 0.07 && bulletsFrom(player) < 3) {
+      shoot(player, player.turret);
+      player.cd = 1.15 + Math.random() * 0.3;
+    }
+  }
+
+  window.TankBattleDebug = { agent: rlAgent, game: game, player: player, ai: ai, bullets: bullets, rl: rl };
+  loadRL();
+
 
   function bulletsFrom(tank) {
     var n = 0;
@@ -326,8 +680,22 @@
     return n;
   }
 
+  function randomSpawn(minDistFrom) {
+    for (var i = 0; i < 80; i++) {
+      var c = 1 + Math.floor(Math.random() * (COLS - 2));
+      var r = 1 + Math.floor(Math.random() * (ROWS - 2));
+      if (isWall(c, r)) continue;
+      var p = cellCenter(c, r);
+      if (circleWall(p.x, p.y, TANK_R + 2)) continue;
+      if (minDistFrom && Math.hypot(p.x - minDistFrom.x, p.y - minDistFrom.y) < 360) continue;
+      return p;
+    }
+    return cellCenter(3, 2);
+  }
+
   function resetRound() {
     var ps = cellCenter(3, 2), as = cellCenter(20, 13);
+    if (game.training) { ps = randomSpawn(null); as = randomSpawn(ps); }
 
     player.x = ps.x; player.y = ps.y; player.body = 0.55; player.turret = 0.55;
     player.hp = player.maxHp; player.alive = true; player.cd = 0; player.flash = 0;
@@ -341,6 +709,8 @@
     ai.path = null; ai.pathIndex = 0; ai.think = 0.05; ai.navTimer = 0;
     ai.hasShot = false; ai.shotAngle = Math.PI + 0.55;
     ai.dodgeT = 0; ai.dodgeDir = { x: 0, y: 0 };
+    ai.rlAction = 0; ai.rlMove = { x: 0, y: 0 }; ai.rlFire = false;
+    player.botThink = 0; player.botMove = { x: 0, y: 0 };
 
     bullets.length = 0;
     particles.length = 0;
@@ -357,14 +727,25 @@
   function startRound() {
     resetRound();
     game.round++;
+    beginRLEpisode();
+    if (game.training) {
+      game.state = 'playing';
+      game.banner = '训练回合 ' + (rlAgent.episodes + 1);
+      game.bannerTime = 0.45;
+      refreshRLUI();
+      return;
+    }
     game.state = 'countdown';
     game.countdown = 1.8;
     game.banner = '第 ' + game.round + ' 回合';
     game.bannerTime = 1.8;
   }
 
-  function startMatch(diffKey) {
+  function startMatch(diffKey, mode) {
     game.diff = diffKey;
+    game.mode = mode || game.mode || 'rl';
+    game.training = false;
+    if (trainPanelEl) trainPanelEl.classList.remove('on');
     ai.diff = DIFFS[diffKey] || DIFFS.hard;
     game.scoreP = 0; game.scoreA = 0; game.round = 0; game.matchWinner = null;
     menuEl.classList.add('hidden');
@@ -372,8 +753,32 @@
     startRound();
   }
 
+  function startTraining(diffKey) {
+    game.diff = diffKey;
+    game.mode = 'rl';
+    game.training = true;
+    ai.diff = DIFFS[diffKey] || DIFFS.hard;
+    game.scoreP = 0; game.scoreA = 0; game.round = 0; game.matchWinner = null;
+    menuEl.classList.add('hidden');
+    resultEl.classList.add('hidden');
+    if (trainPanelEl) trainPanelEl.classList.add('on');
+    muted = true;
+    startRound();
+  }
+
+  function stopTraining() {
+    if (rl.episodeActive) finishRLEpisode('draw', -2);
+    game.training = false;
+    game.state = 'menu';
+    if (trainPanelEl) trainPanelEl.classList.remove('on');
+    menuEl.classList.remove('hidden');
+    resetRound();
+    refreshRLUI();
+  }
+
   /* ---------------- effects ---------------- */
   function addParticle(x, y, vx, vy, life, size, color) {
+    if (game.training && game.trainSpeed > 1) return;
     var cap = quality.maxParticles;
     if (particles.length > cap) particles.shift();
     particles.push({ x: x, y: y, vx: vx, vy: vy, life: life, maxLife: life, size: size, color: color });
@@ -481,9 +886,11 @@
     beep(330, 0.11, 'square', 0.045, -190);
   }
 
-  function damage(tank, amt) {
+  function damage(tank, amt, source) {
     if (!tank.alive || game.state !== 'playing') return;
     if (tank.shield > 0) {
+      if (source === ai && tank === player) rl.pendingReward += 3;
+      if (source === player && tank === ai) rl.pendingReward -= 3;
       tank.shield--;
       tank.flash = 0.16;
       rings.push({ x: tank.x, y: tank.y, r: 16, maxR: 46, life: 0.3, maxLife: 0.3, color: '#8fe8ff' });
@@ -493,6 +900,9 @@
       beep(520, 0.12, 'triangle', 0.05, 120);
       return;
     }
+    if (source === ai && tank === player) rl.pendingReward += 10;
+    if (source === player && tank === ai) rl.pendingReward -= 10;
+    if (source === ai && tank === ai) rl.pendingReward -= 12; // 自伤反弹
     tank.hp -= amt;
     tank.flash = 0.22;
     game.shake = Math.max(game.shake, 7);
@@ -511,16 +921,19 @@
     beep(72, 0.5, 'sawtooth', 0.12, -40);
 
     var playerWon = (tank === ai);
+    if (game.mode === 'rl' || game.training) {
+      finishRLEpisode(playerWon ? 'loss' : 'win', playerWon ? -30 : 30);
+    }
     if (playerWon) game.scoreP++; else game.scoreA++;
     if (playerWon && game.killBounces > 0) game.banner = '反弹击杀！';
     else game.banner = playerWon ? '你得分' : '电脑得分';
     if (playerWon && game.killBounces > 2) beep(880, 0.16, 'square', 0.05, 200);
-    game.bannerTime = 1.5;
-    game.roundTimer = 1.9;
+    game.bannerTime = game.training ? 0.35 : 1.5;
+    game.roundTimer = game.training ? 0.35 : 1.9;
     game.state = 'roundOver';
     game.killBounces = 0;
 
-    if (game.scoreP >= TARGET_SCORE || game.scoreA >= TARGET_SCORE) {
+    if (!game.training && (game.scoreP >= TARGET_SCORE || game.scoreA >= TARGET_SCORE)) {
       game.matchWinner = (game.scoreP >= TARGET_SCORE) ? player : ai;
     }
   }
@@ -565,7 +978,7 @@
           if (tank === b.owner && b.bounces === 0) continue;
           if (dist2(b.x, b.y, tank.x, tank.y) < (TANK_R + BULLET_R) * (TANK_R + BULLET_R)) {
             game.killBounces = b.bounces;
-            damage(tank, 1);
+            damage(tank, 1, b.owner);
             dead = true;
             break;
           }
@@ -659,7 +1072,7 @@
     var t0 = performance.now();
 
     for (var i = 0; i < n; i++) {
-      if ((i & 3) === 0 && performance.now() - t0 > 6) break;
+      if ((i & 3) === 0 && performance.now() - t0 > (diff.timeBudgetMs || 6)) break;
       var ang = i * TAU / n;
       var ca = Math.cos(ang), sa = Math.sin(ang);
       var start = muzzlePoint(tank, ang);
@@ -816,7 +1229,7 @@
     }
   }
 
-  function updateAI(dt) {
+  function updateClassicAI(dt) {
     if (!ai.alive) return;
     var d = ai.diff;
 
@@ -894,6 +1307,7 @@
   }
 
   function grantPickup(tank, type) {
+    if (tank === ai) rl.pendingReward += 3;
     var def = PU_DEFS[type];
     if (type === 'shield') tank.shield = Math.min(2, tank.shield + 1);
     else if (type === 'speed') tank.speedT = 7;
@@ -933,12 +1347,19 @@
   /* ---------------- update ---------------- */
   function update(dt) {
     if (game.state === 'playing') {
-      updatePlayer(dt);
-      updateAI(dt);
+      game.episodeTime += dt;
+      if (game.training) updateTrainingOpponent(dt);
+      else updatePlayer(dt);
+      if (game.mode === 'classic' && !game.training) updateClassicAI(dt);
+      else updateRLAI(dt);
       updateBullets(dt);
       updatePickups(dt);
       separateTanks();
       updateParticles(dt);
+      if (game.training && game.episodeTime > 45 && player.alive && ai.alive) {
+        finishRLEpisode('draw', -2);
+        startRound();
+      }
     } else if (game.state === 'countdown') {
       game.countdown -= dt;
       updateParticles(dt);
@@ -951,7 +1372,8 @@
       game.roundTimer -= dt;
       updateParticles(dt);
       if (game.roundTimer <= 0) {
-        if (game.matchWinner) showResult();
+        if (game.training) startRound();
+        else if (game.matchWinner) showResult();
         else startRound();
       }
     }
@@ -1343,7 +1765,7 @@
     if (player.shield > 0) buffTxt += '盾 x' + player.shield + '  ';
     if (player.speedT > 0) buffTxt += '加速 ' + Math.ceil(player.speedT) + 's  ';
     if (player.spreadT > 0) buffTxt += '散射 ' + Math.ceil(player.spreadT) + 's';
-    var key = player.hp + '|' + ai.hp + '|' + game.scoreP + '|' + game.scoreA + '|' + (muted ? 1 : 0) + '|' + buffTxt;
+    var key = player.hp + '|' + ai.hp + '|' + game.scoreP + '|' + game.scoreA + '|' + (muted ? 1 : 0) + '|' + buffTxt + '|' + game.mode + '|' + game.training;
 
     if (key !== hudKey) {
       hudKey = key;
@@ -1363,12 +1785,12 @@
       ctx.font = '700 ' + (15 * s) + 'px "Segoe UI","Microsoft YaHei",sans-serif';
       drawHpPips(20, pipTop, player.hp, '#5be38a', s);
       ctx.fillStyle = '#8fdcff';
-      ctx.fillText('你', 20 + 54 * s + 8, pipTop + 5 * s);
+      ctx.fillText(game.training ? '陪练' : '你', 20 + 54 * s + 8, pipTop + 5 * s);
 
       ctx.textAlign = 'right';
       drawHpPips(W - 20 - 54 * s, pipTop, ai.hp, '#ff6b6b', s);
       ctx.fillStyle = '#ffb3b3';
-      ctx.fillText('电脑 · ' + ai.diff.name, W - 20 - 54 * s - 8, pipTop + 5 * s);
+      ctx.fillText((game.mode === 'classic' && !game.training ? '电脑 · A* ' : '电脑 · Q学习 ') + ai.diff.name, W - 20 - 54 * s - 8, pipTop + 5 * s);
 
       ctx.textAlign = 'center';
       ctx.font = '800 ' + (28 * s) + 'px "Segoe UI","Microsoft YaHei",sans-serif';
@@ -1590,6 +2012,19 @@
 
   /* ---------------- overlays ---------------- */
   var selectedDiff = 'hard';
+  var selectedMode = 'rl';
+  var modeButtons = document.querySelectorAll('.modes button');
+  for (var mi = 0; mi < modeButtons.length; mi++) {
+    (function (btn) {
+      btn.addEventListener('click', function () {
+        selectedMode = btn.getAttribute('data-mode');
+        game.mode = selectedMode;
+        for (var j = 0; j < modeButtons.length; j++) modeButtons[j].classList.remove('active');
+        btn.classList.add('active');
+        ensureAudio();
+      });
+    })(modeButtons[mi]);
+  }
   var diffButtons = document.querySelectorAll('.diffs button');
   for (var i = 0; i < diffButtons.length; i++) {
     (function (btn) {
@@ -1605,26 +2040,75 @@
   document.getElementById('startBtn').addEventListener('click', function () {
     ensureAudio();
     if (document.activeElement) document.activeElement.blur();
-    startMatch(selectedDiff);
+    startMatch(selectedDiff, selectedMode);
   });
+
+  document.getElementById('pretrainBtn').addEventListener('click', function () {
+    var btn = this;
+    btn.disabled = true;
+    btn.textContent = '预训练中…';
+    // 让按钮状态先画出来，再跑同步的快速网格训练（约一两百毫秒）。
+    setTimeout(function () {
+      var before = TankRL.evaluateAbstract(rlAgent, grid, 200);
+      var summary = TankRL.trainAbstract(rlAgent, grid, 1000);
+      var after = TankRL.evaluateAbstract(rlAgent, grid, 200);
+      saveRL();
+      refreshRLUI();
+      if (rlStatsEl) {
+        rlStatsEl.textContent = '快速预训练完成：1000 回合胜率 ' + Math.round(summary.winRate * 100) +
+          '%；独立评估胜率 ' + Math.round(before.winRate * 100) + '% → ' + Math.round(after.winRate * 100) +
+          '%。\n' + rlSummary();
+      }
+      btn.disabled = false;
+      btn.textContent = '快速预训练 1000 回合';
+    }, 30);
+  });
+
+  document.getElementById('trainBtn').addEventListener('click', function () {
+    if (document.activeElement) document.activeElement.blur();
+    startTraining(selectedDiff);
+  });
+
+  document.getElementById('resetQBtn').addEventListener('click', function () {
+    if (!window.confirm('确定要清空 Q 表并从零开始训练吗？')) return;
+    rlAgent.reset();
+    saveRL();
+    refreshRLUI();
+  });
+
+  var speedButtons = document.querySelectorAll('#trainPanel [data-speed]');
+  for (var si = 0; si < speedButtons.length; si++) {
+    (function (btn) {
+      btn.addEventListener('click', function () {
+        game.trainSpeed = Number(btn.getAttribute('data-speed')) || 1;
+        for (var j = 0; j < speedButtons.length; j++) speedButtons[j].classList.remove('active');
+        btn.classList.add('active');
+        btn.blur();
+      });
+    })(speedButtons[si]);
+  }
+  document.getElementById('stopTrainBtn').addEventListener('click', stopTraining);
 
   document.getElementById('replayBtn').addEventListener('click', function () {
     ensureAudio();
     resultEl.classList.add('hidden');
-    startMatch(game.diff);
+    startMatch(game.diff, game.mode);
   });
 
   document.getElementById('backMenuBtn').addEventListener('click', function () {
     resultEl.classList.add('hidden');
     menuEl.classList.remove('hidden');
+    game.training = false;
+    if (trainPanelEl) trainPanelEl.classList.remove('on');
     game.state = 'menu';
     game.matchWinner = null;
     resetRound();
+    refreshRLUI();
   });
 
   /* ---------------- loop ---------------- */
   var last = performance.now();
-  var probeFrames = 0, probeSum = 0, qualityProbed = false;
+  var probeFrames = 0, probeSum = 0, qualityProbed = false, trainFrame = 0;
 
   function setQuality(level) {
     quality = qualityFor(level);
@@ -1650,21 +2134,44 @@
       }
     }
 
-    if (game.slow > 0) {
+    if (game.slow > 0 && !game.training) {
       game.slow -= raw;
       dt *= 0.4;
     }
 
-    update(dt);
+    if (game.training) {
+      // 固定步长多步推进：20× 时每帧模拟约 1/3 秒游戏时间。
+      var steps = Math.max(1, Math.round(game.trainSpeed * dt * 60));
+      for (var step = 0; step < steps; step++) update(1 / 60);
+      if ((++trainFrame % 30) === 0) refreshRLUI();
+    } else {
+      update(dt);
+    }
     render();
     requestAnimationFrame(loop);
   }
 
   setQuality(2);
   resetRound();
+  refreshRLUI();
+  window.addEventListener('beforeunload', saveRL);
 
   var qs = new URLSearchParams(location.search);
-  if (qs.get('auto') === '1') startMatch(qs.get('diff') || 'hard');
+  if (qs.get('mode') === 'classic') {
+    selectedMode = 'classic';
+    game.mode = 'classic';
+    modeButtons.forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-mode') === 'classic');
+    });
+  }
+  if (qs.get('speed')) {
+    game.trainSpeed = clamp(Number(qs.get('speed')) || 20, 1, 40);
+    speedButtons.forEach(function (btn) {
+      btn.classList.toggle('active', Number(btn.getAttribute('data-speed')) === game.trainSpeed);
+    });
+  }
+  if (qs.get('auto') === '1' && qs.get('mode') === 'training') startTraining(qs.get('diff') || 'hard');
+  else if (qs.get('auto') === '1') startMatch(qs.get('diff') || 'hard', selectedMode);
 
   requestAnimationFrame(loop);
 })();
